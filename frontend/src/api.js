@@ -1,0 +1,51 @@
+const BASE = "http://127.0.0.1:8000";
+
+export const searchProducts = async (query, distance_km = 2.0, total_orders = 0) => {
+  const res = await fetch(`${BASE}/search`, {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({query, distance_km, total_orders})
+  });
+  return res.json();
+};
+
+export const getSellers = async () => {
+  const res = await fetch(`${BASE}/sellers`);
+  return res.json();
+};
+
+export const getSellerStrategies = async (seller_id) => {
+  const res = await fetch(`${BASE}/strategy/${seller_id}`);
+  return res.json();
+};
+
+export const setStrategy = async (seller_id, strategy) => {
+  const res = await fetch(`${BASE}/strategy`, {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({seller_id, strategy})
+  });
+  return res.json();
+};
+
+export const deleteStrategy = async (strategy_id) => {
+  const res = await fetch(`${BASE}/strategy/${strategy_id}`, {
+    method: "DELETE"
+  });
+  return res.json();
+};
+
+export const reactivateStrategy = async (strategy_id) => {
+  const res = await fetch(`${BASE}/strategy/${strategy_id}/reactivate`, {
+    method: "PATCH"
+  });
+  return res.json();
+};
+
+export const trackClick = async (query, seller_id, position, action) => {
+  await fetch(`${BASE}/track`, {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({query, seller_id, position, action})
+  });
+};
