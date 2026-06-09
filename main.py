@@ -84,6 +84,8 @@ class SearchRequest(BaseModel):
     distance_km  : Optional[float] = 2.0
     total_orders : Optional[int]   = 0
     avg_spend    : Optional[float] = 0.0
+    category     : Optional[str]   = None
+
 
 class TrackRequest(BaseModel):
     user_id    : Optional[str] = None
@@ -221,7 +223,7 @@ async def search(req: SearchRequest):
         raise HTTPException(status_code=500, detail=f"Intent inference failed: {str(e)}")
 
     # Step 2 — Find matching products
-    products = search_products(req.query)
+    products = search_products(req.query, req.category)
     if not products:
         return {
             "session_id"  : session_id,

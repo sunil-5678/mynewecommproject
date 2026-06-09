@@ -1,41 +1,73 @@
-import { useState } from "react";
-import { searchProducts } from "../api";
+import { useState, useEffect } from "react";
+import { searchProducts, getCategories } from "../api";
 import SellerCard from "../components/SellerCard";
 
-const UserPage = () => {
-  const [query, setQuery]       = useState("");
-  const [results, setResults]   = useState([]);
-  const [intent, setIntent]     = useState(null);
-  const [loading, setLoading]   = useState(false);
-  const [searched, setSearched] = useState(false);
+const CATEGORY_ICONS = {
+  "casual shirts" : "👕",
+  "formal shirts" : "👔",
+  "kurtas"        : "🩱",
+};
 
-  const handleSearch = async () => {
+const UserPage = () => {
+  const [query, setQuery]           = useState("");
+  const [results, setResults]       = useState([]);
+  const [intent, setIntent]         = useState(null);
+  const [loading, setLoading]       = useState(false);
+  const [searched, setSearched]     = useState(false);
+  const [categories, setCategories] = useState({});
+  const [activeCategory, setActive] = useState(null);
+  const [activeSub, setActiveSub]   = useState(null);
+
+  useEffect(() => {
+    getCategories().then((data) => setCategories(data.categories || {}));
+  }, []);
+
+  const handleSearch = async (cat = activeCategory, sub = activeSub) => {
     if (!query.trim()) return;
     setLoading(true);
     setSearched(true);
     try {
-      const data = await searchProducts(query, 2.0, 0);
+      const category = sub || cat || null;
+      const data     = await searchProducts(query, 2.0, 0, category);
       setResults(data.results || []);
-      setIntent(data.intent || null);
+      setIntent(data.intent  || null);
     } catch (err) {
       console.error("Search failed:", err);
     }
     setLoading(false);
   };
 
+  const handleCategoryClick = (cat) => {
+    const newCat = activeCategory === cat ? null : cat;
+    setActive(newCat);
+    setActiveSub(null);
+    if (searched) handleSearch(newCat, null);
+  };
+
+  const handleSubClick = (sub) => {
+    const newSub = activeSub === sub ? null : sub;
+    setActiveSub(newSub);
+    if (searched) handleSearch(activeCategory, newSub);
+  };
+
   const handleKeyDown = (e) => {
     if (e.key === "Enter") handleSearch();
   };
 
+  const subcategories = activeCategory
+    ? categories[activeCategory] || []
+    : [];
+
   return (
     <div className="min-h-screen bg-gray-50">
+
       {/* Header */}
-      <div className="bg-white shadow-sm px-4 py-4 flex items-center gap-3">
+      <div className="bg-white shadow-sm px-4 py-4">
         <h1 className="text-xl font-bold text-indigo-600">🛍️ Marketplace</h1>
       </div>
 
       {/* Search Bar */}
-      <div className="px-4 py-4 bg-white border-b">
+      <div className="px-4 py-3 bg-white border-b">
         <div className="flex gap-2 max-w-2xl mx-auto">
           <input
             type="text"
@@ -46,7 +78,7 @@ const UserPage = () => {
             className="flex-1 border border-gray-300 rounded-lg px-4 py-2 text-sm focus:outline-none focus:border-indigo-400"
           />
           <button
-            onClick={handleSearch}
+            onClick={() => handleSearch()}
             className="bg-indigo-600 text-white px-5 py-2 rounded-lg text-sm font-medium hover:bg-indigo-700 transition"
           >
             Search
@@ -54,10 +86,60 @@ const UserPage = () => {
         </div>
       </div>
 
-      {/* Intent Badge */}
+      {/* Category Tabs */}
+      <div className="bg-white border-b px-4 py-2 overflow-x-auto">
+        <div className="flex gap-2 max-w-2xl mx-auto">
+          <button
+            onClick={() => handleCategoryClick(null)}
+            className={`whitespace-nowrap px-3 py-1.5 rounded-full text-xs font-medium transition ${
+              !activeCategory
+                ? "bg-indigo-600 text-white"
+                : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+            }`}
+          >
+            All
+          </button>
+          {Object.keys(categories).map((cat) => (
+            <button
+              key={cat}
+              onClick={() => handleCategoryClick(cat)}
+              className={`whitespace-nowrap px-3 py-1.5 rounded-full text-xs font-medium transition ${
+                activeCategory === cat
+                  ? "bg-indigo-600 text-white"
+                  : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+              }`}
+            >
+              {CATEGORY_ICONS[cat] || "🏷️"} {cat}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Subcategory Tabs */}
+      {subcategories.length > 0 && (
+        <div className="bg-white border-b px-4 py-2 overflow-x-auto">
+          <div className="flex gap-2 max-w-2xl mx-auto">
+            {subcategories.map((sub) => (
+              <button
+                key={sub}
+                onClick={() => handleSubClick(sub)}
+                className={`whitespace-nowrap px-3 py-1.5 rounded-full text-xs font-medium transition ${
+                  activeSub === sub
+                    ? "bg-indigo-400 text-white"
+                    : "bg-gray-50 text-gray-500 hover:bg-gray-100"
+                }`}
+              >
+                {sub}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Intent Badges */}
       {intent && (
-        <div className="px-4 py-2 max-w-2xl mx-auto">
-          <div className="flex flex-wrap gap-2 mt-2">
+        <div className="px-4 pt-3 max-w-2xl mx-auto">
+          <div className="flex flex-wrap gap-2">
             <span className="text-xs bg-indigo-50 text-indigo-600 px-3 py-1 rounded-full">
               Budget: {intent.budget}
             </span>
@@ -91,7 +173,7 @@ const UserPage = () => {
 
         {!loading && searched && results.length === 0 && (
           <div className="text-center py-10 text-gray-400">
-            No results found. Try a different search.
+            No results found. Try a different search or category.
           </div>
         )}
 

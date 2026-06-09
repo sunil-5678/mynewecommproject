@@ -1,13 +1,33 @@
 const BASE = "http://127.0.0.1:8000";
 
-export const searchProducts = async (query, distance_km = 2.0, total_orders = 0) => {
+
+export const searchProducts = async (
+  query,
+  distance_km  = 2.0,
+  total_orders = 0,
+  category     = null
+) => {
   const res = await fetch(`${BASE}/search`, {
-    method: "POST",
+    method : "POST",
     headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({query, distance_km, total_orders})
+    body   : JSON.stringify({
+      query,
+      distance_km,
+      total_orders,
+      category,
+    })
   });
   return res.json();
 };
+
+// export const searchProducts = async (query, distance_km = 2.0, total_orders = 0) => {
+//   const res = await fetch(`${BASE}/search`, {
+//     method: "POST",
+//     headers: {"Content-Type": "application/json"},
+//     body: JSON.stringify({query, distance_km, total_orders})
+//   });
+//   return res.json();
+// };
 
 export const getSellers = async () => {
   const res = await fetch(`${BASE}/sellers`);
@@ -48,4 +68,9 @@ export const trackClick = async (query, seller_id, position, action) => {
     headers: {"Content-Type": "application/json"},
     body: JSON.stringify({query, seller_id, position, action})
   });
+};
+
+export const getCategories = async () => {
+  const res = await fetch(`${BASE}/products/categories`);
+  return res.json();
 };
