@@ -74,3 +74,8 @@ export const getCategories = async () => {
   const res = await fetch(`${BASE}/products/categories`);
   return res.json();
 };
+
+export const getProduct = async (product_id) => {
+  const res = await fetch(`${BASE}/products/${product_id}`);
+  return res.json();
+};

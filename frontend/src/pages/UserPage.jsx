@@ -8,15 +8,22 @@ const CATEGORY_ICONS = {
   "kurtas"        : "🩱",
 };
 
-const UserPage = () => {
-  const [query, setQuery]           = useState("");
-  const [results, setResults]       = useState([]);
-  const [intent, setIntent]         = useState(null);
-  const [loading, setLoading]       = useState(false);
-  const [searched, setSearched]     = useState(false);
+const UserPage = ({ searchState, setSearchState }) => {
+  const {
+    query, results, intent,
+    searched, activeCategory, activeSub
+  } = searchState;
+
+  const setQuery          = (v) => setSearchState(s => ({...s, query: v}));
+  const setResults        = (v) => setSearchState(s => ({...s, results: v}));
+  const setIntent         = (v) => setSearchState(s => ({...s, intent: v}));
+  const setSearched       = (v) => setSearchState(s => ({...s, searched: v}));
+  const setActive         = (v) => setSearchState(s => ({...s, activeCategory: v}));
+  const setActiveSub      = (v) => setSearchState(s => ({...s, activeSub: v}));
+
+  const [loading, setLoading]     = useState(false);
   const [categories, setCategories] = useState({});
-  const [activeCategory, setActive] = useState(null);
-  const [activeSub, setActiveSub]   = useState(null);
+
 
   useEffect(() => {
     getCategories().then((data) => setCategories(data.categories || {}));

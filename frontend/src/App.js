@@ -1,13 +1,12 @@
-import { useState } from "react";
+import React, { useState } from "react";
+import { BrowserRouter, Routes, Route, useNavigate } from "react-router-dom";
 import UserPage from "./pages/UserPage";
 import SellerPage from "./pages/SellerPage";
+import ProductPage from "./pages/ProductPage";
 
-function App() {
-  const [page, setPage] = useState("user");
-
+function Layout({ page, setPage, searchState, setSearchState }) {
   return (
     <div>
-      {/* Tab Switch */}
       <div className="flex bg-white border-b sticky top-0 z-10">
         <button
           onClick={() => setPage("user")}
@@ -31,9 +30,40 @@ function App() {
         </button>
       </div>
 
-      {page === "user"   && <UserPage />}
-      {page === "seller" && <SellerPage />}
+      <Routes>
+        <Route path="/" element={
+          page === "user"
+            ? <UserPage searchState={searchState} setSearchState={setSearchState} />
+            : <SellerPage />
+        } />
+        <Route path="/product/:id" element={<ProductPage />} />
+      </Routes>
     </div>
+  );
+}
+
+function App() {
+  const [page, setPage] = useState("user");
+
+  // Lifted search state — survives navigation
+  const [searchState, setSearchState] = useState({
+    query          : "",
+    results        : [],
+    intent         : null,
+    searched       : false,
+    activeCategory : null,
+    activeSub      : null,
+  });
+
+  return (
+    <BrowserRouter>
+      <Layout
+        page={page}
+        setPage={setPage}
+        searchState={searchState}
+        setSearchState={setSearchState}
+      />
+    </BrowserRouter>
   );
 }
 

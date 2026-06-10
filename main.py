@@ -430,3 +430,23 @@ def manual_seed_products():
     from database import get_all_products
     count = len(get_all_products())
     return {"success": True, "products_in_db": count}
+
+
+
+@app.get("/products/{product_id}")
+def get_product(product_id: str):
+    from database import products_col
+    product = products_col().find_one({"id": product_id}, {"_id": 0})
+    if not product:
+        raise HTTPException(status_code=404, detail="Product not found")
+    seller = get_seller_by_id(product["seller_id"])
+    strategies = get_strategies_for_seller(product["seller_id"])
+    active_strategies = [
+        s for s in strategies
+        if not s["config"].get("unsupported")
+    ]
+    return {
+        "product"   : product,
+        "seller"    : seller,
+        "strategies": active_strategies
+    }

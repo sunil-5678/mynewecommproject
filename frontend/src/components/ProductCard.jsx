@@ -1,6 +1,13 @@
+import { useNavigate } from "react-router-dom";
+
 const ProductCard = ({ product }) => {
+  const navigate = useNavigate();
+
   return (
-    <div className="border rounded-lg p-3 bg-white hover:shadow-md transition">
+    <div
+      onClick={() => navigate(`/product/${product.id}`)}
+      className="border rounded-lg p-3 bg-white hover:shadow-md transition cursor-pointer"
+    >
       <div className="flex justify-between items-start">
         <div>
           <p className="font-medium text-sm text-gray-800">{product.name}</p>
