@@ -1,13 +1,32 @@
 from dotenv import load_dotenv
 load_dotenv()
 
+from engines.auth import hash_password, verify_password, create_token, decode_token
+from database import (
+    create_indexes, seed_sellers, seed_products,
+    get_all_sellers, get_seller_by_id,
+    save_strategy, get_strategies_for_seller,
+    get_strategy_by_id, get_all_strategies,
+    get_unsupported_strategies, get_active_seller_ids,
+    save_click, get_click_stats,
+    soft_delete_strategy, reactivate_strategy,
+    get_all_products, get_products_by_seller,
+    get_products_by_category, search_products,
+    get_categories, get_subcategories,
+    create_user, get_user_by_email, get_user_by_id,
+    create_seller_account, get_seller_account_by_email,
+    users_col, create_user_indexes,
+    products_col,    
+)
+
 import os
 import uuid
 from datetime import datetime
 from typing import Optional
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Depends
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from groq import Groq
@@ -28,6 +47,7 @@ from database import (
     get_categories, get_subcategories,
 )
 
+
 class AppState:
     model = None
     groq  = None
@@ -43,6 +63,7 @@ async def lifespan(app: FastAPI):
 
     state.groq   = Groq(api_key=os.getenv("GROQ_API_KEY"))
     create_indexes()
+    create_user_indexes()   
     seed_sellers()
 
     sellers     = get_all_sellers()
@@ -96,6 +117,18 @@ class TrackRequest(BaseModel):
     action     : str
     time_spent : Optional[int] = 0
 
+security = HTTPBearer()
+
+# ─────────────────────────────────────────
+# AUTH HELPER
+# ─────────────────────────────────────────
+def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(security)):
+    token = credentials.credentials
+    data  = decode_token(token)
+    if not data:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    return data
+
 # ─────────────────────────────────────────
 # ROUTES
 # ─────────────────────────────────────────
@@ -127,7 +160,14 @@ def get_seller(seller_id: str):
 
 # ── CREATE STRATEGY ──
 @app.post("/strategy")
-async def set_strategy(req: StrategyRequest):
+async def set_strategy(req: StrategyRequest, current_user: dict = Depends(get_current_user)):
+    if current_user["role"] != "seller":
+        raise HTTPException(status_code=403, detail="Only sellers can set strategies")
+
+    # Seller can only set strategy for themselves
+    if current_user["seller_id"] != req.seller_id:
+        raise HTTPException(status_code=403, detail="You can only set strategy for your own store")
+
     seller = get_seller_by_id(req.seller_id)
     if not seller:
         raise HTTPException(status_code=404, detail="Seller not found")
@@ -175,37 +215,31 @@ def get_seller_strategies(seller_id: str):
 
 # ── DELETE SPECIFIC STRATEGY ──
 @app.delete("/strategy/{strategy_id}")
-def delete_strategy(strategy_id: str):
+def delete_strategy(strategy_id: str, current_user: dict = Depends(get_current_user)):
+    if current_user["role"] != "seller":
+        raise HTTPException(status_code=403, detail="Only sellers can delete strategies")
+
     doc = get_strategy_by_id(strategy_id)
     if not doc:
         raise HTTPException(status_code=404, detail="Strategy not found")
 
-    success = soft_delete_strategy(strategy_id)
-    if not success:
-        return {"success": False, "message": "Could not delete strategy"}
-
-    return {
-        "success"    : True,
-        "strategy_id": strategy_id,
-        "message"    : "Strategy deactivated. You can reactivate it anytime."
-    }
+    # Only owner can delete
+    if doc["seller_id"] != current_user["seller_id"]:
+        raise HTTPException(status_code=403, detail="You can only delete your own strategies")
 
 # ── REACTIVATE SPECIFIC STRATEGY ──
 @app.patch("/strategy/{strategy_id}/reactivate")
-def reactivate_seller_strategy(strategy_id: str):
+def reactivate_seller_strategy(strategy_id: str, current_user: dict = Depends(get_current_user)):
+    if current_user["role"] != "seller":
+        raise HTTPException(status_code=403, detail="Only sellers can reactivate strategies")
+
     doc = get_strategy_by_id(strategy_id)
     if not doc:
         raise HTTPException(status_code=404, detail="Strategy not found")
 
-    success = reactivate_strategy(strategy_id)
-    if not success:
-        return {"success": False, "message": "Could not reactivate strategy"}
-
-    return {
-        "success"    : True,
-        "strategy_id": strategy_id,
-        "message"    : "Strategy reactivated successfully!"
-    }
+    # Only owner can reactivate
+    if doc["seller_id"] != current_user["seller_id"]:
+        raise HTTPException(status_code=403, detail="You can only reactivate your own strategies")
 
 # ── SEARCH ──
 @app.post("/search")
@@ -450,3 +484,156 @@ def get_product(product_id: str):
         "seller"    : seller,
         "strategies": active_strategies
     }
+
+
+
+# ─────────────────────────────────────────
+# AUTH SCHEMAS
+# ─────────────────────────────────────────
+class UserRegister(BaseModel):
+    name    : str
+    email   : str
+    password: str
+
+class UserLogin(BaseModel):
+    email   : str
+    password: str
+
+class SellerRegister(BaseModel):
+    email      : str
+    password   : str
+    name       : str        # seller/owner name
+    shop_name  : str        # store name
+    area       : str        # location area
+    phone      : str        # contact
+
+
+
+# ─────────────────────────────────────────
+# USER AUTH ROUTES
+# ─────────────────────────────────────────
+@app.post("/auth/user/register")
+def user_register(req: UserRegister):
+    existing = get_user_by_email(req.email)
+    if existing:
+        raise HTTPException(status_code=400, detail="Email already registered")
+    hashed = hash_password(req.password)
+    user   = create_user(req.email, hashed, req.name)
+    token  = create_token({"user_id": user["id"], "role": "user"})
+    return {"success": True, "token": token, "user": user}
+
+@app.post("/auth/user/login")
+def user_login(req: UserLogin):
+    user = get_user_by_email(req.email)
+    if not user or not verify_password(req.password, user["password"]):
+        raise HTTPException(status_code=401, detail="Invalid email or password")
+    token = create_token({"user_id": user["id"], "role": "user"})
+    return {
+        "success": True,
+        "token"  : token,
+        "user"   : {k: v for k, v in user.items() if k != "password"}
+    }
+
+# ─────────────────────────────────────────
+# SELLER AUTH ROUTES
+# ─────────────────────────────────────────
+@app.post("/auth/seller/register")
+def seller_register(req: SellerRegister):
+    existing = get_seller_account_by_email(req.email)
+    if existing:
+        raise HTTPException(status_code=400, detail="Email already registered")
+
+    # Create new seller in sellers collection
+    import uuid
+    seller_id = f"s_{str(uuid.uuid4())[:6]}"
+    new_seller = {
+        "id"          : seller_id,
+        "name"        : req.shop_name,
+        "description" : f"Shop by {req.name}",
+        "location"    : {"lat": 0, "lng": 0, "area": req.area},
+        "distance_km" : 0,
+        "discount_pct": 0,
+        "avg_review"  : 0,
+        "review_count": 0,
+        "delivery_days": 2,
+        "is_new"      : True,
+        "price_range" : "medium",
+        "categories"  : [],
+        "active"      : True,
+        "phone"       : req.phone,
+        "owner_name"  : req.name,
+        "created_at"  : datetime.utcnow().isoformat(),
+    }
+    from database import sellers_col
+    sellers_col().insert_one({k: v for k, v in new_seller.items()})
+
+    # Create auth account
+    hashed  = hash_password(req.password)
+    account = create_seller_account(req.email, hashed, seller_id)
+    token   = create_token({"seller_id": seller_id, "role": "seller"})
+
+    sellers     = get_all_sellers()
+    state.model = train_model(sellers)
+
+    return {
+        "success"  : True,
+        "token"    : token,
+        "seller_id": seller_id,
+        "seller"   : new_seller
+    }
+@app.post("/auth/seller/login")
+def seller_login(req: UserLogin):
+    account = get_seller_account_by_email(req.email)
+    if not account or not verify_password(req.password, account["password"]):
+        raise HTTPException(status_code=401, detail="Invalid email or password")
+    seller = get_seller_by_id(account["seller_id"])
+    token  = create_token({"seller_id": account["seller_id"], "role": "seller"})
+    return {"success": True, "token": token, "seller": seller}
+
+# ─────────────────────────────────────────
+# GET CURRENT USER PROFILE
+# ─────────────────────────────────────────
+@app.get("/auth/me")
+def get_me(current_user: dict = Depends(get_current_user)):
+    if current_user["role"] == "seller":
+        seller = get_seller_by_id(current_user["seller_id"])
+        return {"role": "seller", "seller": seller}
+    user = get_user_by_id(current_user["user_id"])
+    return {"role": "user", "user": user}
+
+
+class AddProduct(BaseModel):
+    name        : str
+    category    : str
+    subcategory : str
+    price       : float
+    stock       : int
+    description : str
+
+@app.post("/products/add")
+def add_product(req: AddProduct, current_user: dict = Depends(get_current_user)):
+    if current_user["role"] != "seller":
+        raise HTTPException(status_code=403, detail="Only sellers can add products")
+
+    seller_id = current_user["seller_id"]
+    seller    = get_seller_by_id(seller_id)
+    if not seller:
+        raise HTTPException(status_code=404, detail="Seller not found")
+
+    product = {
+        "id"          : f"p_{str(uuid.uuid4())[:8]}",
+        "seller_id"   : seller_id,
+        "name"        : req.name,
+        "category"    : req.category,
+        "subcategory" : req.subcategory,
+        "price"       : req.price,
+        "stock"       : req.stock,
+        "description" : req.description,
+        "rating"      : 0,
+        "rating_count": 0,
+        "images"      : [],
+        "active"      : True,
+        "created_at"  : datetime.utcnow().isoformat(),
+    }
+    products_col().insert_one({k: v for k, v in product.items()})
+    return {"success": True, "product": product}

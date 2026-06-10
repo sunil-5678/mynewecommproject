@@ -206,3 +206,58 @@ def get_categories() -> list:
 
 def get_subcategories(category: str) -> list:
     return products_col().distinct("subcategory", {"category": category})
+
+# ─────────────────────────────────────────
+# USERS COLLECTION
+# ─────────────────────────────────────────
+def users_col() -> Collection: return get_db()["users"]
+
+def create_user_indexes():
+    users_col().create_index("email", unique=True)
+
+# ─────────────────────────────────────────
+# USER AUTH
+# ─────────────────────────────────────────
+def create_user(email: str, hashed_password: str, name: str) -> dict:
+    doc = {
+        "id"          : f"u_{str(uuid.uuid4())[:8]}",
+        "email"       : email,
+        "password"    : hashed_password,
+        "name"        : name,
+        "role"        : "user",
+        "total_orders": 0,
+        "avg_spend"   : 0.0,
+        "created_at"  : datetime.utcnow().isoformat(),
+    }
+    users_col().insert_one(doc)
+    # Remove both _id and password before returning
+    return {k: v for k, v in doc.items() if k not in ("password", "_id")}
+
+def get_user_by_email(email: str) -> dict:
+    return users_col().find_one({"email": email}, {"_id": 0})
+
+def get_user_by_id(user_id: str) -> dict:
+    return users_col().find_one(
+        {"id": user_id},
+        {"_id": 0, "password": 0}
+    )
+
+# ─────────────────────────────────────────
+# SELLER AUTH
+# ─────────────────────────────────────────
+def create_seller_account(email: str, hashed_password: str, seller_id: str) -> dict:
+    doc = {
+        "email"     : email,
+        "password"  : hashed_password,
+        "seller_id" : seller_id,
+        "role"      : "seller",
+        "created_at": datetime.utcnow().isoformat(),
+    }
+    users_col().insert_one(doc)
+    return {k: v for k, v in doc.items() if k not in ("password", "_id")}
+
+def get_seller_account_by_email(email: str) -> dict:
+    return users_col().find_one(
+        {"email": email, "role": "seller"},
+        {"_id": 0}
+    )
