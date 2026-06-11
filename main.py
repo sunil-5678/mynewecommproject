@@ -2,7 +2,8 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from engines.auth import hash_password, verify_password, create_token, decode_token
-from database import (
+from database import ( 
+    get_db,
     create_indexes, seed_sellers, seed_products,
     get_all_sellers, get_seller_by_id,
     save_strategy, get_strategies_for_seller,
@@ -637,3 +638,79 @@ def add_product(req: AddProduct, current_user: dict = Depends(get_current_user))
     }
     products_col().insert_one({k: v for k, v in product.items()})
     return {"success": True, "product": product}
+
+
+# ── CART SCHEMAS ──
+class AddToCart(BaseModel):
+    product_id: str
+    quantity  : int = 1
+
+# ── CART ENDPOINTS ──
+@app.get("/cart")
+def get_cart(current_user: dict = Depends(get_current_user)):
+    if current_user["role"] != "user":
+        raise HTTPException(status_code=403, detail="Only users can access cart")
+    user_id = current_user["user_id"]
+    cart    = list(get_db()["carts"].find({"user_id": user_id}, {"_id": 0}))
+    
+    # Enrich with product details
+    enriched = []
+    for item in cart:
+        product = products_col().find_one({"id": item["product_id"]}, {"_id": 0})
+        seller  = get_seller_by_id(product["seller_id"]) if product else None
+        if product:
+            enriched.append({
+                **item,
+                "product": product,
+                "seller_name": seller["name"] if seller else "Unknown"
+            })
+    
+    total = sum(
+        item["product"]["price"] * item["quantity"]
+        for item in enriched
+    )
+    return {"items": enriched, "total": round(total, 2), "count": len(enriched)}
+
+@app.post("/cart")
+def add_to_cart(req: AddToCart, current_user: dict = Depends(get_current_user)):
+    if current_user["role"] != "user":
+        raise HTTPException(status_code=403, detail="Only users can add to cart")
+    
+    user_id = current_user["user_id"]
+    product = products_col().find_one({"id": req.product_id}, {"_id": 0})
+    if not product:
+        raise HTTPException(status_code=404, detail="Product not found")
+    
+    carts = get_db()["carts"]
+    existing = carts.find_one({"user_id": user_id, "product_id": req.product_id})
+    
+    if existing:
+        carts.update_one(
+            {"user_id": user_id, "product_id": req.product_id},
+            {"$inc": {"quantity": req.quantity}}
+        )
+    else:
+        carts.insert_one({
+            "user_id"   : user_id,
+            "product_id": req.product_id,
+            "quantity"  : req.quantity,
+            "added_at"  : datetime.utcnow().isoformat(),
+        })
+    return {"success": True}
+
+@app.delete("/cart/{product_id}")
+def remove_from_cart(product_id: str, current_user: dict = Depends(get_current_user)):
+    if current_user["role"] != "user":
+        raise HTTPException(status_code=403, detail="Only users can remove from cart")
+    get_db()["carts"].delete_one({
+        "user_id"   : current_user["user_id"],
+        "product_id": product_id
+    })
+    return {"success": True}
+
+@app.delete("/cart")
+def clear_cart(current_user: dict = Depends(get_current_user)):
+    if current_user["role"] != "user":
+        raise HTTPException(status_code=403, detail="Only users can clear cart")
+    get_db()["carts"].delete_many({"user_id": current_user["user_id"]})
+    return {"success": True}

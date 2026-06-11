@@ -133,3 +133,47 @@ export const userRegister = async (name, email, password) => {
   });
   return res.json();
 };
+
+// ── USER AUTH ──
+export const getMe = async (token) => {
+  const res = await fetch(`${BASE}/auth/me`, {
+    headers: {"Authorization": `Bearer ${token}`}
+  });
+  return res.json();
+};
+
+// ── CART ──
+export const getCart = async (token) => {
+  const res = await fetch(`${BASE}/cart`, {
+    headers: {"Authorization": `Bearer ${token}`}
+  });
+  return res.json();
+};
+
+export const addToCart = async (token, product_id, quantity = 1) => {
+  const res = await fetch(`${BASE}/cart`, {
+    method : "POST",
+    headers: {
+      "Content-Type" : "application/json",
+      "Authorization": `Bearer ${token}`
+    },
+    body: JSON.stringify({product_id, quantity})
+  });
+  return res.json();
+};
+
+export const removeFromCart = async (token, product_id) => {
+  const res = await fetch(`${BASE}/cart/${product_id}`, {
+    method : "DELETE",
+    headers: {"Authorization": `Bearer ${token}`}
+  });
+  return res.json();
+};
+
+export const clearCart = async (token) => {
+  const res = await fetch(`${BASE}/cart`, {
+    method : "DELETE",
+    headers: {"Authorization": `Bearer ${token}`}
+  });
+  return res.json();
+};

@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import { searchProducts, getCategories } from "../api";
 import SellerCard from "../components/SellerCard";
 
@@ -8,7 +9,8 @@ const CATEGORY_ICONS = {
   "kurtas"        : "🩱",
 };
 
-const UserPage = ({ searchState, setSearchState }) => {
+const UserPage = ({ searchState, setSearchState, userToken, userInfo, onLogout }) => {
+  const navigate = useNavigate();
   const {
     query, results, intent,
     searched, activeCategory, activeSub
@@ -69,9 +71,29 @@ const UserPage = ({ searchState, setSearchState }) => {
     <div className="min-h-screen bg-gray-50">
 
       {/* Header */}
-      <div className="bg-white shadow-sm px-4 py-4">
-        <h1 className="text-xl font-bold text-indigo-600">🛍️ Marketplace</h1>
-      </div>
+     {/* Header */}
+<div className="bg-white shadow-sm px-4 py-4 flex justify-between items-center">
+  <h1 className="text-xl font-bold text-indigo-600">🛍️ Marketplace</h1>
+  <div className="flex items-center gap-3">
+    {userInfo && (
+      <span className="text-xs text-gray-500">
+        Hi, {userInfo.name?.split(" ")[0]}!
+      </span>
+    )}
+    <button
+      onClick={() => navigate("/cart")}
+      className="text-sm bg-indigo-50 text-indigo-600 px-3 py-1.5 rounded-full font-medium hover:bg-indigo-100"
+    >
+      🛒 Cart
+    </button>
+    <button
+      onClick={onLogout}
+      className="text-xs text-gray-400 hover:text-gray-600"
+    >
+      Logout
+    </button>
+  </div>
+</div>
 
       {/* Search Bar */}
       <div className="px-4 py-3 bg-white border-b">
